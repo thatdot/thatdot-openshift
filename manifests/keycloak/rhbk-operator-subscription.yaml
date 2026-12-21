@@ -14,34 +14,15 @@
 #   oc get packagemanifests -n openshift-marketplace | grep -i keycloak
 # Adjust `spec.name`, `spec.channel`, `spec.source` to match.
 #
-# Security — CVE-2026-127227 (critical, CVSS 9.6): account takeover in
-# Keycloak's identity-provider broker login flow.
-#   https://access.redhat.com/security/cve/CVE-2026-127227
-# Minimum fixed RHBK builds (Red Hat errata of 2026-12-15):
-#   26.6 stream: 26.6.10  CSV rhbk-operator.v26.6.10-opr.1  (RHSA-2026:115627)
-#   26.4 stream: 26.4.19  CSV rhbk-operator.v26.4.19-opr.1  (RHSA-2026:115616)
-# Channel `stable-v26` follows the newest 26.x stream, currently 26.6, so the
-# minimum fixed version for this Subscription is 26.6.10. The 26.6 operator
-# still provides `k8s.keycloak.org/v2alpha1` (next to v2beta1), which is what
-# the CRs in this directory use.
-#
-# Nothing below pins a version: `installPlanApproval: Automatic` with no
+# Version: deliberately unpinned. `installPlanApproval: Automatic` with no
 # `startingCSV` installs, and later upgrades to, whatever the cluster's
-# `redhat-operators` catalog has at the head of the channel. Red Hat's catalog
-# data (checked 2026-12-21) has 26.6.10 at the head of `stable-v26` for the
-# OCP 4.12 and 4.17–4.23 indexes, but NOT for 4.13–4.16, and a mirrored or
-# stale catalog can lag. So check what actually got installed:
-#   oc get csv -n thatdot-openshift | grep rhbk
-#     # want rhbk-operator.v26.6.10-opr.1 or later
-#   oc exec -n thatdot-openshift \
-#     "$(oc get pod -n thatdot-openshift -l app=keycloak -o name | head -1)" \
-#     -- /opt/keycloak/bin/kc.sh --version
-#     # want Keycloak 26.6.10 or later
-# What the catalog offers before installing:
-#   oc get packagemanifest rhbk-operator -n openshift-marketplace \
-#     -o jsonpath='{range .status.channels[*]}{.name}{"\t"}{.currentCSV}{"\n"}{end}'
-# If the channel head is older than the fixed build, do not use an identity
-# provider in any realm until the catalog catches up.
+# `redhat-operators` catalog has at the head of the channel. Do not add a
+# `startingCSV` to force a fixed build: on a catalog that lacks that CSV this
+# wave never becomes Healthy and Postgres, Keycloak and QE login all stall, and
+# it does nothing for an existing install.
+# Minimum safe build for CVE-2026-127227 on this channel is 26.6.10
+# (`rhbk-operator.v26.6.10-opr.1`). How to check and update an install:
+# README.md, "Security: CVE-2026-127227".
 #
 # sync-wave "0" inside manifests/keycloak/: must reach Healthy (CSV Succeeded)
 # before wave 1 (Postgres Cluster CR) and wave 2 (Keycloak CR) can apply.

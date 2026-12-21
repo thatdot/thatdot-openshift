@@ -197,8 +197,8 @@ oc describe pod -n thatdot-openshift <pod-name>                                 
 
 Critical (CVSS 9.6) account takeover in Keycloak's identity-provider broker login flow ([Red Hat CVE page](https://access.redhat.com/security/cve/CVE-2026-127227)). An attacker with a valid brokered account can log in as any local user, realm admins included.
 
-- **Minimum fixed RHBK:** 26.6.10 (`rhbk-operator.v26.6.10-opr.1`) on the `stable-v26` channel this repo uses. 26.4.19 if you pinned `stable-v26.4`.
-- **Exposure of this repo's realm:** the flaw needs a brokered identity provider. The `quine-enterprise` realm in `manifests/keycloak/keycloak-realm-import.yaml` configures none. If you added one, treat this as urgent.
+- **Minimum fixed RHBK:** 26.6.10 (`rhbk-operator.v26.6.10-opr.1`) on the `stable-v26` channel this repo uses. 26.4.19 if you pinned `stable-v26.4`; the catalog caveat below applies to that channel too.
+- **Exposure of this repo's realm:** the flaw needs a brokered identity provider in any realm, `master` included. The `quine-enterprise` realm in `manifests/keycloak/keycloak-realm-import.yaml` configures none. If you added one to any realm, treat this as urgent.
 - **Nothing pins the version.** The Subscription installs whatever your cluster's `redhat-operators` catalog serves, so check an existing install:
 
 ```bash
@@ -218,7 +218,7 @@ oc get subscription rhbk-operator -n thatdot-openshift \
 oc get installplan -n thatdot-openshift
 ```
 
-Red Hat's catalog data (checked 2026-12-21) lists the fixed build for the OCP 4.12 and 4.17–4.23 catalogs, not for 4.13–4.16. If your catalog does not offer it, keep identity providers out of the realm until it does.
+Not every OpenShift version's catalog carries the fixed build, and a mirrored catalog can lag. On 2026-12-21 the 4.13–4.16 catalogs did not: 4.14 and 4.16 were on older 26.6 and 26.4 builds and may still receive it, while 4.13 and 4.15 offered only 26.2.7, a stream with no fix listed, so those need an OpenShift upgrade. Until your catalog offers a fixed build, keep identity providers out of every realm.
 
 ## Layout
 
