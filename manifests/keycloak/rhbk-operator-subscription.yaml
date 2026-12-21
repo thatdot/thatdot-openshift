@@ -14,6 +14,16 @@
 #   oc get packagemanifests -n openshift-marketplace | grep -i keycloak
 # Adjust `spec.name`, `spec.channel`, `spec.source` to match.
 #
+# Version: deliberately unpinned. `installPlanApproval: Automatic` with no
+# `startingCSV` installs, and later upgrades to, whatever the cluster's
+# `redhat-operators` catalog has at the head of the channel. Do not add a
+# `startingCSV` to force a fixed build: on a catalog that lacks that CSV this
+# wave never becomes Healthy and Postgres, Keycloak and QE login all stall, and
+# it does nothing for an existing install.
+# Minimum safe build for CVE-2026-127227 on this channel is 26.6.10
+# (`rhbk-operator.v26.6.10-opr.1`). How to check and update an install:
+# README.md, "Security: CVE-2026-127227".
+#
 # sync-wave "0" inside manifests/keycloak/: must reach Healthy (CSV Succeeded)
 # before wave 1 (Postgres Cluster CR) and wave 2 (Keycloak CR) can apply.
 ---
