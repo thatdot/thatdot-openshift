@@ -21,7 +21,7 @@ spec:
   source:
     repoURL: https://github.com/thatdot/thatdot-openshift
     path: manifests/product
-    targetRevision: main
+    targetRevision: production-registry-default
   destination:
     server: https://kubernetes.default.svc
     namespace: openshift-gitops
@@ -31,3 +31,17 @@ spec:
       prune: true
     syncOptions:
       - ServerSideApply=true
+      # Needed for the ignoreDifferences below to apply during sync, not only
+      # in the diff view.
+      - RespectIgnoreDifferences=true
+  # scripts/bootstrap.sh writes image and license-server overrides into the
+  # quine-enterprise Application's `spec.source.kustomize` when
+  # THATDOT_REGISTRY_HOST, QE_IMAGE_TAG or QE_LICENSE_SERVER_URI is set. Git
+  # holds the production defaults; without this, selfHeal would revert a
+  # developer's override on the next sync.
+  ignoreDifferences:
+    - group: argoproj.io
+      kind: Application
+      name: quine-enterprise
+      jsonPointers:
+        - /spec/source/kustomize

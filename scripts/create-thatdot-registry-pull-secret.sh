@@ -12,16 +12,23 @@ set -euo pipefail
 #     (sourced from ~/.zshrc.local)
 #   - The thatdot-openshift namespace to exist
 #
+# Optional:
+#   - $THATDOT_REGISTRY_HOST: registry the credentials are for. Defaults to
+#     thatDot's production registry. Must match the registry of the image
+#     Quine Enterprise runs (scripts/bootstrap.sh keeps the two in step).
+#
 # Usage: ./scripts/create-thatdot-registry-pull-secret.sh
 
 : "${THATDOT_REGISTRY_USERNAME:?THATDOT_REGISTRY_USERNAME must be set in the shell}"
 : "${THATDOT_REGISTRY_PASSWORD:?THATDOT_REGISTRY_PASSWORD must be set in the shell}"
 
+REGISTRY_HOST="${THATDOT_REGISTRY_HOST:-registry.license.thatdot.com}"
+
 oc create secret docker-registry thatdot-registry-creds \
-    --docker-server=registry.license-server.dev.thatdot.com \
+    --docker-server="$REGISTRY_HOST" \
     --docker-username="$THATDOT_REGISTRY_USERNAME" \
     --docker-password="$THATDOT_REGISTRY_PASSWORD" \
     -n thatdot-openshift \
     --dry-run=client -o yaml | oc apply -f -
 
-echo "Secret 'thatdot-registry-creds' applied to namespace thatdot-openshift."
+echo "Secret 'thatdot-registry-creds' (registry: $REGISTRY_HOST) applied to namespace thatdot-openshift."
