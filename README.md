@@ -17,6 +17,8 @@ export THATDOT_REGISTRY_USERNAME="..."
 export THATDOT_REGISTRY_PASSWORD="..."
 ```
 
+The registry username is your thatDot client id and the password is your license key. By default everything points at thatDot's production registry (`registry.license.thatdot.com`) and production license server; see [Using a different registry or license server](#using-a-different-registry-or-license-server) to change that.
+
 Optional — for reproducing the CI validation checks locally before pushing (`./ci/validate.sh` runs the same checks `.github/workflows/validate.yml` runs):
 
 ```bash
@@ -181,6 +183,28 @@ oc delete namespace thatdot-openshift
 ```
 
 Or fully fresh cluster: `crc delete && crc start ...` then re-run bootstrap.
+
+## Using a different registry or license server
+
+Git holds the production defaults: image `registry.license.thatdot.com/thatdot/quine-enterprise` at a pinned release tag, and the product's built-in (production) license server. To point one cluster somewhere else, for example a thatDot development registry, set any of these before running `./scripts/bootstrap.sh`:
+
+| Variable | Overrides | Default |
+| --- | --- | --- |
+| `THATDOT_REGISTRY_HOST` | Registry host for the QE image and the pull secret | `registry.license.thatdot.com` |
+| `QE_IMAGE_TAG` | QE image tag (a moving tag such as `main` is fine) | the tag pinned in `manifests/quine-enterprise/values.yaml` |
+| `QE_LICENSE_SERVER_URI` | License server QE validates its key against | the product default |
+
+```bash
+THATDOT_REGISTRY_HOST="registry.example.internal" \
+QE_IMAGE_TAG="main" \
+QE_LICENSE_SERVER_URI="https://license-server.example.internal" \
+  ./scripts/bootstrap.sh
+```
+
+- The credentials and license key must belong to the registry and license server you point at.
+- Nothing is written to git. `bootstrap.sh` puts the overrides on the `quine-enterprise` ArgoCD Application (`spec.source.kustomize`), and the parent Application is told to leave that field alone.
+- Re-running `bootstrap.sh` with none of the three set removes the overrides: back to production.
+- See what is active: `oc get application quine-enterprise -n openshift-gitops -o jsonpath='{.spec.source.kustomize}'`
 
 ## Diagnostics
 

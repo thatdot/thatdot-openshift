@@ -157,6 +157,54 @@ echo "==> Seeding root Application..."
 oc apply -f "$PROJECT_DIR/bootstrap/root-application.yaml"
 echo ""
 
+# ---- Registry / license-server overrides (optional) ----
+# Git holds the production defaults (manifests/quine-enterprise/values.yaml).
+# A developer can point this cluster elsewhere with any of:
+#   THATDOT_REGISTRY_HOST   registry for the QE image and the pull secret
+#   QE_IMAGE_TAG            image tag (e.g. a moving tag such as `main`)
+#   QE_LICENSE_SERVER_URI   license server QE validates its key against
+# The overrides are written onto the quine-enterprise Application (not into
+# git); application-product ignores that field, so selfHeal keeps them. With
+# none of the three set, any earlier override is removed: back to production.
+QE_IMAGE_REPO_DEFAULT="registry.license.thatdot.com/thatdot/quine-enterprise"
+qe_kustomize="null"
+if [[ -n "${THATDOT_REGISTRY_HOST:-}${QE_IMAGE_TAG:-}${QE_LICENSE_SERVER_URI:-}" ]]; then
+    image="${QE_IMAGE_REPO_DEFAULT}=${THATDOT_REGISTRY_HOST:-registry.license.thatdot.com}/thatdot/quine-enterprise"
+    [[ -n "${QE_IMAGE_TAG:-}" ]] && image+=":${QE_IMAGE_TAG}"
+    # Both keys are always sent: in a JSON merge patch a key that is left out
+    # keeps its old value, so `patches: null` is what clears an earlier
+    # license-server override.
+    qe_patches="null"
+    if [[ -n "${QE_LICENSE_SERVER_URI:-}" ]]; then
+        # CONFIG_FORCE_quine_license__server__uri is the env form of the
+        # `quine.license-server-uri` setting (`__` is `-`, `_` is `.`).
+        patch="- op: add\n  path: /spec/template/spec/containers/0/env/-\n  value:\n    name: CONFIG_FORCE_quine_license__server__uri\n    value: ${QE_LICENSE_SERVER_URI}"
+        qe_patches="[{\"target\":{\"kind\":\"Deployment\",\"name\":\"quine-enterprise\"},\"patch\":\"${patch}\"}]"
+    fi
+    qe_kustomize="{\"images\":[\"${image}\"],\"patches\":${qe_patches}}"
+    echo "==> Overriding Quine Enterprise defaults on this cluster:"
+    echo "    image:          ${image#*=}"
+    echo "    license server: ${QE_LICENSE_SERVER_URI:-(product default)}"
+else
+    echo "==> Quine Enterprise uses the production registry and license server (no overrides set)."
+fi
+echo "    Waiting for the quine-enterprise Application to exist (up to 15 minutes;"
+echo "    it appears once the platform layer is healthy)..."
+ELAPSED=0
+until oc get application quine-enterprise -n openshift-gitops >/dev/null 2>&1; do
+    if [[ $ELAPSED -ge 900 ]]; then
+        echo "ERROR: the quine-enterprise Application did not appear within 900s."
+        echo "  Inspect: oc get application -n openshift-gitops"
+        exit 1
+    fi
+    sleep 10
+    ELAPSED=$((ELAPSED + 10))
+done
+# JSON merge patch: `null` deletes a field.
+oc patch application quine-enterprise -n openshift-gitops --type merge \
+    -p "{\"spec\":{\"source\":{\"kustomize\":${qe_kustomize}}}}"
+echo ""
+
 # ---- Done ----
 echo "Done. ArgoCD is bootstrapped; root Application seeded."
 echo ""
