@@ -171,14 +171,17 @@ qe_kustomize="null"
 if [[ -n "${THATDOT_REGISTRY_HOST:-}${QE_IMAGE_TAG:-}${QE_LICENSE_SERVER_URI:-}" ]]; then
     image="${QE_IMAGE_REPO_DEFAULT}=${THATDOT_REGISTRY_HOST:-registry.license.thatdot.com}/thatdot/quine-enterprise"
     [[ -n "${QE_IMAGE_TAG:-}" ]] && image+=":${QE_IMAGE_TAG}"
-    qe_kustomize="{\"images\":[\"${image}\"]"
+    # Both keys are always sent: in a JSON merge patch a key that is left out
+    # keeps its old value, so `patches: null` is what clears an earlier
+    # license-server override.
+    qe_patches="null"
     if [[ -n "${QE_LICENSE_SERVER_URI:-}" ]]; then
         # CONFIG_FORCE_quine_license__server__uri is the env form of the
         # `quine.license-server-uri` setting (`__` is `-`, `_` is `.`).
         patch="- op: add\n  path: /spec/template/spec/containers/0/env/-\n  value:\n    name: CONFIG_FORCE_quine_license__server__uri\n    value: ${QE_LICENSE_SERVER_URI}"
-        qe_kustomize+=",\"patches\":[{\"target\":{\"kind\":\"Deployment\",\"name\":\"quine-enterprise\"},\"patch\":\"${patch}\"}]"
+        qe_patches="[{\"target\":{\"kind\":\"Deployment\",\"name\":\"quine-enterprise\"},\"patch\":\"${patch}\"}]"
     fi
-    qe_kustomize+="}"
+    qe_kustomize="{\"images\":[\"${image}\"],\"patches\":${qe_patches}}"
     echo "==> Overriding Quine Enterprise defaults on this cluster:"
     echo "    image:          ${image#*=}"
     echo "    license server: ${QE_LICENSE_SERVER_URI:-(product default)}"
@@ -197,7 +200,7 @@ until oc get application quine-enterprise -n openshift-gitops >/dev/null 2>&1; d
     sleep 10
     ELAPSED=$((ELAPSED + 10))
 done
-# JSON merge patch: `null` deletes the field, an object replaces it.
+# JSON merge patch: `null` deletes a field.
 oc patch application quine-enterprise -n openshift-gitops --type merge \
     -p "{\"spec\":{\"source\":{\"kustomize\":${qe_kustomize}}}}"
 echo ""
