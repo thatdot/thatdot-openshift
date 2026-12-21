@@ -127,12 +127,13 @@ Why not use `KeycloakRealmImport.spec.placeholders` to pin the secret directly i
 
 ### Keycloak
 
-- **Operator:** RHBK 26.4 (`rhbk-operator` from `redhat-operators` catalog). Note: RHBK still serves `k8s.keycloak.org/v2alpha1` even though upstream Keycloak Operator has moved to `v2beta1`. Verify before copying CRs from upstream docs.
+- **Operator:** RHBK 26 (`rhbk-operator` from `redhat-operators` catalog, channel `stable-v26`, which currently follows the 26.6 stream). Minimum version: 26.6.10 — see the security note below. The manifests use `k8s.keycloak.org/v2alpha1`: RHBK 26.4 serves only that, and 26.6 still provides it next to `v2beta1`. Verify before copying CRs from upstream docs.
+- **Security — CVE-2026-127227:** critical account takeover in the identity-provider broker login flow. Fixed in RHBK 26.6.10 (26.4.19 on the 26.4 stream). The Subscription is unpinned (`Automatic` approval, no `startingCSV`), so the installed version is whatever the cluster's catalog serves: OLM picks up the fix on its own once the catalog has it, but the repo cannot guarantee it. The realm here configures no identity provider, which the flaw requires. Check and update steps: [README](../README.md#security-cve-2026-127227).
 - **Backing store:** Bare Postgres Deployment (see [Keycloak DB decision](#keycloak-db-bare-postgres-not-cloudnativepg)). Credentials in `keycloak-postgres-app` Secret, generated at bootstrap (random 32-char password, idempotent).
 - **TLS-at-ingress:** `Keycloak.spec.hostname.hostname` = the full Route URL with `https://`; `proxy.headers: xforwarded` so Keycloak trusts the router's `X-Forwarded-Proto: https` and emits HTTPS URLs in the discovery doc and JWT `iss` claims despite seeing plain HTTP internally.
 - **Realm:** `quine-enterprise`, declared in `manifests/keycloak/keycloak-realm-import.yaml`. Contains one interactive OIDC client, six client roles (PascalCase — see [Role-claim contract](#role-claim-contract-with-qe)), six interactive users (placeholder passwords, `temporary: true`), and six service-account clients (one per role; minted via `client_credentials` grant).
 - **Realm iteration:** PreSync + PostSync hooks (see [decision](#pinned-client_secret--prepostsync-hooks)). Edit `keycloak-realm-import.yaml`, commit, ArgoCD syncs.
-- **Initial admin password:** Operator generates `keycloak-initial-admin` Secret with `username` and `password` keys. RHBK 26.4 names the admin `temp-admin`, not `admin` — read both keys, don't hardcode.
+- **Initial admin password:** Operator generates `keycloak-initial-admin` Secret with `username` and `password` keys. RHBK 26 names the admin `temp-admin`, not `admin` — read both keys, don't hardcode.
 
 ### Quine Enterprise
 

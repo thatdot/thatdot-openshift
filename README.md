@@ -53,7 +53,7 @@ Wait ~7-10 min on first cold deploy; watch progress with `oc get application -n 
 # Quine Enterprise (log in as superadmin1 / placeholder123 → forced password reset)
 open "https://$(oc get route quine-enterprise -n thatdot-openshift -o jsonpath='{.spec.host}')"
 
-# Keycloak admin console — initial admin in RHBK 26.4 is `temp-admin`, not `admin`
+# Keycloak admin console — initial admin in RHBK 26 is `temp-admin`, not `admin`
 oc get secret keycloak-initial-admin -n thatdot-openshift -o jsonpath='{.data.username}' | base64 -d; echo
 oc get secret keycloak-initial-admin -n thatdot-openshift -o jsonpath='{.data.password}' | base64 -d; echo
 open "https://$(oc get route keycloak -n thatdot-openshift -o jsonpath='{.spec.host}')"
@@ -192,6 +192,33 @@ oc logs -n thatdot-openshift -l app=keycloak --tail=100                         
 oc logs -n thatdot-openshift -l app.kubernetes.io/instance=quine-dc1 --tail=100   # Cassandra
 oc describe pod -n thatdot-openshift <pod-name>                                   # init-container errors, SCC denials
 ```
+
+## Security: CVE-2026-127227
+
+Critical (CVSS 9.6) account takeover in Keycloak's identity-provider broker login flow ([Red Hat CVE page](https://access.redhat.com/security/cve/CVE-2026-127227)). An attacker with a valid brokered account can log in as any local user, realm admins included.
+
+- **Minimum fixed RHBK:** 26.6.10 (`rhbk-operator.v26.6.10-opr.1`) on the `stable-v26` channel this repo uses. 26.4.19 if you pinned `stable-v26.4`.
+- **Exposure of this repo's realm:** the flaw needs a brokered identity provider. The `quine-enterprise` realm in `manifests/keycloak/keycloak-realm-import.yaml` configures none. If you added one, treat this as urgent.
+- **Nothing pins the version.** The Subscription installs whatever your cluster's `redhat-operators` catalog serves, so check an existing install:
+
+```bash
+oc get csv -n thatdot-openshift | grep rhbk          # want rhbk-operator.v26.6.10-opr.1 or later
+oc exec -n thatdot-openshift "$(oc get pod -n thatdot-openshift -l app=keycloak -o name | head -1)" \
+  -- /opt/keycloak/bin/kc.sh --version               # want Keycloak 26.6.10 or later
+```
+
+- **Updating:** approval is `Automatic`, so OLM upgrades the operator on its own once the catalog has the fixed build, and the operator then rolls the Keycloak pod to the matching image. Nothing to re-sync. Confirm with the two commands above.
+- **If it stays on an older build,** see what the catalog offers and whether an upgrade is pending:
+
+```bash
+oc get packagemanifest rhbk-operator -n openshift-marketplace \
+  -o jsonpath='{range .status.channels[*]}{.name}{"\t"}{.currentCSV}{"\n"}{end}'
+oc get subscription rhbk-operator -n thatdot-openshift \
+  -o jsonpath='{.status.installedCSV}{" -> "}{.status.currentCSV}{" ("}{.status.state}{")\n"}'
+oc get installplan -n thatdot-openshift
+```
+
+Red Hat's catalog data (checked 2026-12-21) lists the fixed build for the OCP 4.12 and 4.17–4.23 catalogs, not for 4.13–4.16. If your catalog does not offer it, keep identity providers out of the realm until it does.
 
 ## Layout
 
